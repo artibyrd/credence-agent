@@ -93,9 +93,9 @@ To prevent cherry-picking bias during local news investigations, seed cohorts mu
 
 ## Strict Grounding & Invariant Guardrails
 - **`inv-verbatim-grounding` ($G=1.00$)**: Cited quotes must match source text character-for-character with zero synthetic prefix drift. Hallucinations incur an autonomous 50% score slash.
-- **`inv-topic-entropy-defense` ($H < 0.30$)**: Detect astroturfing coordination by measuring penalized Shannon entropy:
-  $$H_{\text{penalized}} = H \times (1 - C_{\text{top3}})$$
-  where $H$ is normalized token entropy and $C_{\text{top3}}$ is top-3 token concentration. If $H_{\text{penalized}} < 0.30$, flag payload repetition. Neutralize satire ($0.00$), and invoke `SPJ-1.6` overrides on verified factual allegations.
+- **`inv-topic-entropy-defense` ($H < 0.30$)**: Detect astroturfing coordination via the canonical entropy engine (`credence/pipeline/entropy.py`) using penalized Shannon entropy:
+  $$H_{\text{penalized}} = H_{\text{norm}} \times (1 - C_{\text{top3}}) \times \text{MATTR}_{W}$$
+  where $H_{\text{norm}}$ is normalized token entropy, $C_{\text{top3}}$ is top-3 token concentration, and $\text{MATTR}_{W}$ is length-invariant Moving-Average Type-Token Ratio ($W = 50$ content tokens). If $H_{\text{penalized}} < 0.30$ (`ASTROTURF_ENTROPY_THRESHOLD`), flag payload repetition and trigger astroturfing quarantine.
 - **`inv-canonical-json-ed25519`**: Attestations are sealed over RFC 8785 canonical bytes and signed with the node's Ed25519 identity key. Whenever audited content or classifications are updated, attestations must be systematically re-signed.
 - **`inv-cart-before-horse`**: Taxonomy state root hashing runs before dispatching micro-agents.
 

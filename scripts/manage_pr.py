@@ -29,17 +29,18 @@ MERGE_ORDER = ("credence-docs", "credence-agent", "credence")
 SEMVER_RE = re.compile(r"^v?([0-9]+)\.([0-9]+)\.([0-9]+)$")
 TITLE_VER_RE = re.compile(r"^\[v([0-9]+\.[0-9]+\.[0-9]+)\]\s+")
 DOCS_VER_RE = re.compile(r"CURRENT_ECOSYSTEM_VERSION\s*=\s*['\"]v([0-9]+\.[0-9]+\.[0-9]+)['\"]")
+MK1_COMMENT_MARKER = "<!-- mk1-eyeball-gate -->"
 MK1_HEADING_RE = re.compile(r"^##\s+.*(?:Review\s*&\s*Approval\s*Gate|Mk1\s+Eyeball).*$", re.IGNORECASE)
 NEXT_H2_RE = re.compile(r"^##\s+")
 CHECKBOX_RE = re.compile(r"^\s*[-*]\s+\[([ xX])\]\s+(.+?)\s*$")
 
 
-def validate_mk1_eyeball_checklist(body: str) -> list[str]:
-    """Deterministically verify that all Mk1 Eyeball review checkboxes in a PR body are checked.
+def validate_mk1_eyeball_checklist(text: str) -> list[str]:
+    """Deterministically verify that all Mk1 Eyeball review checkboxes in text are checked.
 
     Returns a list of human-readable errors (empty list means all boxes are checked).
     """
-    lines = (body or "").splitlines()
+    lines = (text or "").splitlines()
     in_section = False
     found_section = False
     total_boxes = 0
@@ -61,48 +62,27 @@ def validate_mk1_eyeball_checklist(body: str) -> list[str]:
                 unchecked.append(label)
 
     if not found_section:
-        return ['PR description is missing the "## 👥 Review & Approval Gate (\\"Mk1 Eyeball\\")" section.']
+        return ['Mk1 Eyeball gate comment is missing the "## 👥 Review & Approval Gate (\\"Mk1 Eyeball\\")" section.']
     if total_boxes == 0:
-        return ['PR "Mk1 Eyeball" section contains zero review checkboxes.']
+        return ['Mk1 Eyeball gate comment contains zero review checkboxes.']
     return [f"Unchecked Mk1 Eyeball box: {item}" for item in unchecked]
 
 
-def preserve_checked_mk1_boxes(existing_body: str, new_body: str) -> str:
-    """Preserve already-checked [x] Mk1 Eyeball checkboxes when updating an existing PR body."""
-    checked_labels: set[str] = set()
-    in_section = False
-    for line in (existing_body or "").splitlines():
-        if not in_section:
-            if MK1_HEADING_RE.match(line):
-                in_section = True
-            continue
-        if NEXT_H2_RE.match(line):
+def validate_mk1_eyeball_comments(comments: list[dict[str, object]]) -> list[str]:
+    """Locate the action-owned sticky Mk1 Eyeball comment (<!-- mk1-eyeball-gate -->) and verify all boxes."""
+    sticky_body: str | None = None
+    for comment in comments or []:
+        body = str(comment.get("body") or "")
+        if MK1_COMMENT_MARKER in body:
+            sticky_body = body
             break
-        match = CHECKBOX_RE.match(line)
-        if match and match.group(1).lower() == "x":
-            checked_labels.add(match.group(2).strip())
 
-    if not checked_labels:
-        return new_body
-
-    updated_lines: list[str] = []
-    in_section = False
-    for line in new_body.splitlines():
-        if not in_section:
-            if MK1_HEADING_RE.match(line):
-                in_section = True
-            updated_lines.append(line)
-            continue
-        if NEXT_H2_RE.match(line):
-            in_section = False
-            updated_lines.append(line)
-            continue
-        match = CHECKBOX_RE.match(line)
-        if match and match.group(1) == " " and match.group(2).strip() in checked_labels:
-            updated_lines.append(line.replace("- [ ]", "- [x]", 1))
-        else:
-            updated_lines.append(line)
-    return "\n".join(updated_lines) + ("\n" if new_body.endswith("\n") else "")
+    if sticky_body is None:
+        return [
+            f"Missing action-owned Mk1 Eyeball gate comment ({MK1_COMMENT_MARKER}). "
+            "Wait for the 'Mk1 Eyeball Gate' workflow to post the review checklist on the PR."
+        ]
+    return validate_mk1_eyeball_checklist(sticky_body)
 
 
 def parse_semver(version_str: str) -> tuple[int, int, int]:
@@ -274,13 +254,7 @@ This pull request bundles verified architectural milestones, governance enhancem
 - [x] **Zero-npm Invariant**: 100% vanilla ES Modules with zero npm build chain dependencies.
 - [x] **Hermetic Unit & Gauntlet Suite**: In-memory unit tests passing in <35s.
 
----
-
-## 👥 Review & Approval Gate ("Mk1 Eyeball")
-- [ ] **Human Architecture Review**: Verify semantic versioning, invariants, and release notes.
-- [ ] **Dev Staging Verification**: Verify live `/health` telemetry on Cloud Run Dev.
-- [ ] **Authorized Code Owner Sign-off**: Authorized maintainers: {owners_str}.
-  *(Note: GitHub prohibits PR authors from submitting self-approval reviews; repo owners merge with sovereign Mk1 Eyeball authorization upon passing CI).*
+*(Human Mk1 Eyeball review checkboxes are posted automatically in a dedicated comment by the `Mk1 Eyeball Gate` GitHub Action.)*
 """
     return md
 
@@ -326,12 +300,10 @@ def create_or_update_prs(title: str) -> None:
                 print(f"⚠️ Push note for {repo_name}: {push_err or push_out}")
 
             # Check if PR exists
-            code, out, _ = run_cmd(["gh", "pr", "view", "--json", "number,url,body"], cwd=repo_path)
+            code, out, _ = run_cmd(["gh", "pr", "view", "--json", "number,url"], cwd=repo_path)
             if code == 0:
                 pr_info = json.loads(out)
                 pr_num = pr_info.get("number")
-                preserved_body = preserve_checked_mk1_boxes(pr_info.get("body", ""), body)
-                tmp_body_file.write_text(preserved_body, encoding="utf-8")
                 print(f"📝 Updating existing PR #{pr_num} for {repo_name}...")
                 run_cmd(["gh", "pr", "edit", str(pr_num), "--title", title, "--body-file", str(tmp_body_file)], cwd=repo_path)
                 print(f"✅ Updated PR #{pr_num}: {pr_info.get('url')}")
@@ -376,7 +348,7 @@ def merge_pr(pr_arg: str, force: bool = False) -> None:
         cmd = ["gh", "pr", "view"]
         if pr_arg:
             cmd.append(pr_arg)
-        cmd.extend(["--json", "number,title,author,reviewDecision,reviews,latestReviews,statusCheckRollup,mergeable,url,body"])
+        cmd.extend(["--json", "number,title,author,reviewDecision,reviews,latestReviews,statusCheckRollup,mergeable,url,comments"])
 
         code, out, err = run_cmd(cmd, cwd=repo_path)
         if code != 0:
@@ -389,7 +361,7 @@ def merge_pr(pr_arg: str, force: bool = False) -> None:
         author_login = author_info.get("login", "").lower()
         review_decision = pr_data.get("reviewDecision", "NONE")
         url = pr_data.get("url")
-        pr_body = pr_data.get("body") or ""
+        pr_comments = pr_data.get("comments") or []
         latest_reviews = pr_data.get("latestReviews") or []
 
         authorized_owners = get_authorized_codeowners(repo_path)
@@ -409,8 +381,8 @@ def merge_pr(pr_arg: str, force: bool = False) -> None:
         print(f"Review Decision      : {review_decision or 'REVIEW_REQUIRED'}")
         print(f"Approvals Received   : {', '.join('@' + a for a in sorted(approving_authors)) if approving_authors else 'None'}")
 
-        # Mechanical Mk1 Eyeball PR checkbox gate (bypassable only via --force emergency override)
-        mk1_errors = validate_mk1_eyeball_checklist(pr_body)
+        # Mechanical Mk1 Eyeball PR checkbox gate (action-owned sticky comment; bypassable only via --force)
+        mk1_errors = validate_mk1_eyeball_comments(pr_comments)
         if mk1_errors and not force:
             print(f"⛔ MK1 EYEBALL GATE BLOCKED for {repo_name} PR #{pr_num} ({url}):")
             for mk1_err in mk1_errors:

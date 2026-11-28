@@ -29,6 +29,60 @@ MERGE_ORDER = ("credence-docs", "credence-agent", "credence")
 SEMVER_RE = re.compile(r"^v?([0-9]+)\.([0-9]+)\.([0-9]+)$")
 TITLE_VER_RE = re.compile(r"^\[v([0-9]+\.[0-9]+\.[0-9]+)\]\s+")
 DOCS_VER_RE = re.compile(r"CURRENT_ECOSYSTEM_VERSION\s*=\s*['\"]v([0-9]+\.[0-9]+\.[0-9]+)['\"]")
+MK1_COMMENT_MARKER = "<!-- mk1-eyeball-gate -->"
+MK1_HEADING_RE = re.compile(r"^##\s+.*(?:Review\s*&\s*Approval\s*Gate|Mk1\s+Eyeball).*$", re.IGNORECASE)
+NEXT_H2_RE = re.compile(r"^##\s+")
+CHECKBOX_RE = re.compile(r"^\s*[-*]\s+\[([ xX])\]\s+(.+?)\s*$")
+
+
+def validate_mk1_eyeball_checklist(text: str) -> list[str]:
+    """Deterministically verify that all Mk1 Eyeball review checkboxes in text are checked.
+
+    Returns a list of human-readable errors (empty list means all boxes are checked).
+    """
+    lines = (text or "").splitlines()
+    in_section = False
+    found_section = False
+    total_boxes = 0
+    unchecked: list[str] = []
+
+    for line in lines:
+        if not in_section:
+            if MK1_HEADING_RE.match(line):
+                in_section = True
+                found_section = True
+            continue
+        if NEXT_H2_RE.match(line):
+            break
+        match = CHECKBOX_RE.match(line)
+        if match:
+            total_boxes += 1
+            state, label = match.group(1), match.group(2)
+            if state == " ":
+                unchecked.append(label)
+
+    if not found_section:
+        return ['Mk1 Eyeball gate comment is missing the "## 👥 Review & Approval Gate (\\"Mk1 Eyeball\\")" section.']
+    if total_boxes == 0:
+        return ['Mk1 Eyeball gate comment contains zero review checkboxes.']
+    return [f"Unchecked Mk1 Eyeball box: {item}" for item in unchecked]
+
+
+def validate_mk1_eyeball_comments(comments: list[dict[str, object]]) -> list[str]:
+    """Locate the action-owned sticky Mk1 Eyeball comment (<!-- mk1-eyeball-gate -->) and verify all boxes."""
+    sticky_body: str | None = None
+    for comment in comments or []:
+        body = str(comment.get("body") or "")
+        if MK1_COMMENT_MARKER in body:
+            sticky_body = body
+            break
+
+    if sticky_body is None:
+        return [
+            f"Missing action-owned Mk1 Eyeball gate comment ({MK1_COMMENT_MARKER}). "
+            "Wait for the 'Mk1 Eyeball Gate' workflow to post the review checklist on the PR."
+        ]
+    return validate_mk1_eyeball_checklist(sticky_body)
 
 
 def parse_semver(version_str: str) -> tuple[int, int, int]:
@@ -200,13 +254,7 @@ This pull request bundles verified architectural milestones, governance enhancem
 - [x] **Zero-npm Invariant**: 100% vanilla ES Modules with zero npm build chain dependencies.
 - [x] **Hermetic Unit & Gauntlet Suite**: In-memory unit tests passing in <35s.
 
----
-
-## 👥 Review & Approval Gate ("Mk1 Eyeball")
-- [ ] **Human Architecture Review**: Verify semantic versioning, invariants, and release notes.
-- [ ] **Dev Staging Verification**: Verify live `/health` telemetry on Cloud Run Dev.
-- [ ] **Authorized Code Owner Sign-off**: Authorized maintainers: {owners_str}.
-  *(Note: GitHub prohibits PR authors from submitting self-approval reviews; repo owners merge with sovereign Mk1 Eyeball authorization upon passing CI).*
+*(Human Mk1 Eyeball review checkboxes are posted automatically in a dedicated comment by the `Mk1 Eyeball Gate` GitHub Action.)*
 """
     return md
 
@@ -286,57 +334,75 @@ def check_pr_status() -> None:
             print("No open pull requests.")
 
 def merge_pr(pr_arg: str, force: bool = False) -> None:
+    # Phase 1: All-or-nothing preflight across all repos in MERGE_ORDER before merging any repo
+    merge_plan: list[tuple[str, Path, int, bool]] = []
+    preflight_errors: list[str] = []
+
     for repo_name in MERGE_ORDER:
         repo_path = REPOS[repo_name]
         branch = get_branch_name(repo_path)
         if branch == "main":
             continue
-        
+
         print(f"\n=== Evaluating PR Merge for {repo_name} ===")
         cmd = ["gh", "pr", "view"]
         if pr_arg:
             cmd.append(pr_arg)
-        cmd.extend(["--json", "number,title,author,reviewDecision,reviews,latestReviews,statusCheckRollup,mergeable,url"])
-        
+        cmd.extend(["--json", "number,title,author,reviewDecision,reviews,latestReviews,statusCheckRollup,mergeable,url,comments"])
+
         code, out, err = run_cmd(cmd, cwd=repo_path)
         if code != 0:
-            print(f"❌ Could not retrieve PR for {repo_name}: {err}")
+            preflight_errors.append(f"{repo_name}: Could not retrieve PR ({err})")
             continue
-        
+
         pr_data = json.loads(out)
-        pr_num = pr_data.get("number")
+        pr_num = int(pr_data.get("number"))
         author_info = pr_data.get("author", {})
         author_login = author_info.get("login", "").lower()
         review_decision = pr_data.get("reviewDecision", "NONE")
         url = pr_data.get("url")
+        pr_comments = pr_data.get("comments") or []
         latest_reviews = pr_data.get("latestReviews") or []
-        
+
         authorized_owners = get_authorized_codeowners(repo_path)
         is_author_codeowner = author_login in authorized_owners
-        
+
         approving_authors = {
             r.get("author", {}).get("login", "").lower()
             for r in latest_reviews
             if r.get("state") == "APPROVED"
         }
-        
+
         has_authorized_approval = bool(approving_authors.intersection(authorized_owners))
-        
+
         print(f"PR #{pr_num} ({pr_data.get('title')})")
         print(f"PR Author            : @{author_login} {'(Authorized Code Owner)' if is_author_codeowner else '(Contributor)'}")
         print(f"Authorized Approvers : {', '.join('@' + o for o in sorted(authorized_owners))}")
         print(f"Review Decision      : {review_decision or 'REVIEW_REQUIRED'}")
         print(f"Approvals Received   : {', '.join('@' + a for a in sorted(approving_authors)) if approving_authors else 'None'}")
-        
+
+        # Mechanical Mk1 Eyeball PR checkbox gate (action-owned sticky comment; bypassable only via --force)
+        mk1_errors = validate_mk1_eyeball_comments(pr_comments)
+        if mk1_errors and not force:
+            print(f"⛔ MK1 EYEBALL GATE BLOCKED for {repo_name} PR #{pr_num} ({url}):")
+            for mk1_err in mk1_errors:
+                print(f"   • {mk1_err}")
+            preflight_errors.append(f"{repo_name} PR #{pr_num} ({url}): {len(mk1_errors)} Mk1 Eyeball check(s) incomplete")
+            continue
+        if mk1_errors and force:
+            print(f"⚠️  WARNING: --force override bypassing {len(mk1_errors)} unchecked Mk1 Eyeball box(es) on {repo_name} PR #{pr_num}.")
+        else:
+            print(f"✅ Mk1 Eyeball checklist verified complete on {repo_name} PR #{pr_num}.")
+
         # Determine if merge is authorized:
         # Case 1: External contributor PR -> MUST have formal approving review from a Code Owner.
         # Case 2: Code Owner self-authored PR -> GitHub disallows self-approval reviews on author's own PR.
-        #         The author is the sovereign Code Owner and executes merge with admin privileges.
+        #         The author is the sovereign Code Owner and executes merge with admin privileges once Mk1 boxes are checked.
         use_admin_merge = False
         if is_author_codeowner:
             print(f"ℹ️  Note: @{author_login} is the PR author and an authorized Code Owner.")
             print("   GitHub prohibits PR authors from submitting self-approval reviews.")
-            print("   Proceeding with sovereign Code Owner merge authority...")
+            print("   Proceeding with sovereign Code Owner merge authority (Mk1 Eyeball verified)...")
             use_admin_merge = True
         elif has_authorized_approval:
             print(f"✅ Approved by authorized Code Owner: {', '.join('@' + a for a in sorted(approving_authors.intersection(authorized_owners)))}")
@@ -347,21 +413,34 @@ def merge_pr(pr_arg: str, force: bool = False) -> None:
             print(f"⛔ MERGE BLOCKED: PR #{pr_num} requires an approving review from an authorized Code Owner ({', '.join('@' + o for o in sorted(authorized_owners))}).")
             print(f"   URL: {url}")
             print("   To approve on GitHub: An authorized Code Owner must visit the PR and click 'Review changes' -> 'Approve'.")
-            print("   To override as administrator, use: just pr merge-force")
+            print("   To override as administrator, use: just pr-merge-force")
+            preflight_errors.append(f"{repo_name} PR #{pr_num}: missing Code Owner approval")
             continue
-            
-        print(f"🚀 Merging PR #{pr_num} into main...")
+
+        merge_plan.append((repo_name, repo_path, pr_num, use_admin_merge))
+
+    if preflight_errors:
+        print("\n❌ \033[1;31mTRIAD MERGE ABORTED (All-or-Nothing Preflight Failed — Zero PRs Merged):\033[0m")
+        for err in preflight_errors:
+            print(f"   • {err}")
+        print("   Check every Mk1 Eyeball review box on GitHub (or use 'just pr-merge-force' in an emergency) and retry.")
+        sys.exit(1)
+
+    # Phase 2: Execute merges in strict topological order (credence-docs -> credence-agent -> credence)
+    for repo_name, repo_path, pr_num, use_admin_merge in merge_plan:
+        print(f"\n🚀 Merging {repo_name} PR #{pr_num} into main...")
         merge_cmd = ["gh", "pr", "merge", str(pr_num), "--merge"]
         if use_admin_merge or force:
             merge_cmd.append("--admin")
         else:
             merge_cmd.append("--auto")
-            
+
         m_code, m_out, m_err = run_cmd(merge_cmd, cwd=repo_path)
         if m_code == 0:
-            print(f"✅ Successfully merged PR #{pr_num} into main!")
+            print(f"✅ Successfully merged {repo_name} PR #{pr_num} into main!")
         else:
-            print(f"❌ Failed to merge PR #{pr_num}: {m_err or m_out}")
+            print(f"❌ Failed to merge {repo_name} PR #{pr_num}: {m_err or m_out}")
+            sys.exit(1)
 
 def main():
     parser = argparse.ArgumentParser(description="Credence PR Management & Approval Gating Engine")

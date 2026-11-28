@@ -18,13 +18,16 @@ REPO_CHECKS = {
         "Hermetic Unit & Gauntlet Tests",
         "Terraform Validation",
         "Validate PR & Branch Naming Conventions",
+        "Mk1 Eyeball Gate",
     ],
     "artibyrd/credence-docs": [
         "Zero-Build Deploy",
+        "Mk1 Eyeball Gate",
     ],
     "artibyrd/credence-agent": [
         "CI / Validate PR & Branch Naming Conventions",
         "CI / Declarative Skill & Governance Linter",
+        "Mk1 Eyeball Gate",
     ],
 }
 

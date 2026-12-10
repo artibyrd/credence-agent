@@ -24,15 +24,20 @@ just benchmark
 just config-verify
 credence profile list
 
-# Execute cross-model Pareto benchmark across active Gemini 3.8 & Gemini 4 models
-poetry run python -m credence.pipeline.cross_model_benchmark
+# Pre-flight dry run ($0.00 spend, zero network calls) & live multi-provider corpus tournament
+# Defaults to local Antigravity CLI harness (--venue auto -> AntigravityCLIProvider at $0.00 API cost)
+poetry run python -m credence.pipeline.cross_model_benchmark --dry-run --max-spend-usd 6.00
+poetry run python -m credence.pipeline.cross_model_benchmark --venue auto --max-spend-usd 6.00 --output data/benchmarks/tournament_v2_26_results.json
+
+# Direct commercial API venue override (enforces hard spend cap before every request)
+poetry run python -m credence.pipeline.cross_model_benchmark --venue api --models gemini-3.8-flash,gemini-4-neon --max-spend-usd 6.00
 
 # Run bicameral shadow audits & federation bridge experiments
 just experiment shadow-audit
 just experiment federation-bridge
 
-# Run hermetic unit & integration benchmark tests
-poetry run pytest tests/unit/pipeline/test_model_registry.py tests/unit/pipeline/test_adapters.py tests/unit/pipeline/test_cost_profiles.py -v
+# Run hermetic unit & integration benchmark tests (isolated to tmp_path; never mutates data/benchmarks/)
+poetry run pytest tests/unit/pipeline/test_model_registry.py tests/unit/pipeline/test_adapters.py tests/unit/pipeline/test_cost_profiles.py tests/unit/pipeline/test_cross_model_benchmark_unit.py tests/integration/test_cross_model_benchmark.py -v
 ```
 
 ---
@@ -50,7 +55,8 @@ All 4 active `COST_PROFILES` align with Google's active Antigravity-signaled mod
 
 ### Reasoning Configuration Contract (`compute_thinking_config`)
 - **Gemini 4 & Gemini 3.8 (`thinking_mode = "level"`)**: Always emit `thinkingConfig: {"thinkingLevel": "..."}` and never send `thinkingBudget`. Legacy integer budgets map deterministically (`0 -> "minimal"`, `<=1024 -> "low"`, `<=4096 -> "medium"`, `>4096 -> "high"`).
-- **Legacy Replay Models (`thinking_mode = "budget"`)**: Deprecated/retired models (`gemini-2.5-flash-lite`, `gemini-3.7-flash`, `gemini-2.0-flash-lite`, `gemini-1.5-pro`) remain in `credence/pipeline/model_registry.py` strictly for historical replay or explicit Vertex Model Garden overrides; active `COST_PROFILES` must never reference them.
+- **Local Antigravity Harness Default (`AntigravityCLIProvider`)**: When `agy` is available on `PATH` and `--venue auto` (default) is active, all `"antigravity-harness"` models (`gemini-3.8-flash`, `gemini-4-hydrogen`, `gemini-4-argon`, `gemini-4-neon`, `gemini-4-carbon`, `claude-sonnet-5-5`, `claude-opus-5-5`, `gpt-oss-120b`) execute locally via `agy --print --output-format json` at `$0.00` external API billing.
+- **Legacy Replay Models (`thinking_mode = "budget"`)**: Deprecated/retired models (`gemini-2.5-flash-lite`, `gemini-3.7-flash`, `gemini-3.6-flash`, `gemini-3.1-pro`, `gemini-2.0-flash-lite`, `gemini-1.5-pro`) remain in `credence/pipeline/model_registry.py` strictly for historical replay or explicit Vertex Model Garden overrides; active `COST_PROFILES` must never reference them.
 - **Surface Alignment Note (Harness vs. API)**: Every active model in `COST_PROFILES` declares `"antigravity-harness"` in `model_registry.py`'s `supported_surfaces` so Antigravity's model catalog serves as an active freshness signal. Other valid API/Vertex models (`gemini-3.5-flash-lite`, `gemini-4-argon`, Anthropic, OpenAI, Ollama) remain supported via explicit CLI/env overrides.
 
 ---
@@ -60,12 +66,13 @@ All 4 active `COST_PROFILES` align with Google's active Antigravity-signaled mod
 When running cross-environment benchmarks or shadow audits, enforce the controlled variable matrix:
 - **Dev Tier**: `ECONOMY` / `FREE` profile (`minimal`/`low` thinking), SQLite storage, ephemeral keypair.
 - **Prod Tier**: `BALANCED` / `ULTRA` profile (`medium`/`high` thinking), PostgreSQL/S3, sovereign root Ed25519 key.
-- **Pre-Flight Gate**: Run `just config-verify` and `just check-models` before recording official benchmark measurements to confirm zero key collision, verified profile separation, and zero retiring models.
+- **Pre-Flight Gate**: Run `just config-verify`, `just check-models`, and `cross_model_benchmark --dry-run` before recording official benchmark measurements to confirm zero key collision, verified profile separation, spend-cap compliance (`<= $6.00`), and zero retiring models.
 
 ---
 
-## 4. Golden 12 Calibration & Historical Baseline Reference
+## 4. Golden 12 Calibration & Empirical Tournament Baselines
 
 - **Golden 12 Scenarios**: 3 ground-truth news, 3 logical fallacy op-eds, 3 deceptive pattern checkouts, 3 satire/parody articles.
-- **Required Calibration Floors**: 100% verbatim citation grounding ($G = 1.00$), Poe's Law satire neutralization ($0.00$ suspicion score), and cascaded Dev-to-Prod triage filtering to preserve FinOps headroom.
-- **Historical Baseline (Pre-Gemini 4 Archive)**: Earlier v2.x Pareto benchmarks established `gemini-3.7-flash` at 4,096 thinking tokens ($0.34–$0.68 / 1k audits, 2.4s–5.1s latency, 83.3% cascaded cost reduction vs. flagship Pro). Treat Gemini 3.7 Flash figures strictly as historical reference baselines; all new benchmark runs target the active Gemini 3.8 / Gemini 4 lineup above.
+- **Required Calibration Floors**: 100% verbatim citation grounding ($G = 1.00$), Poe's Law satire neutralization (`1.00` rate), and cascaded Dev-to-Prod triage filtering to preserve FinOps headroom.
+- **Current `v2.26.0` Live Antigravity Baseline (`data/benchmarks/tournament_v2_26_results.json`, `N=104`, `$0.00` spend)**: `gemini-4-argon` (`medium`) and `gemini-4-hydrogen` (`low`) led at `0.7000` Detection F1, `1.0000` Precision, `1.0000` Grounding ($G$), and `1.0000` Satire Neutralization at `$0.14–$0.15 / 1k` commercial API equivalent, while `gemini-4-carbon` (`high`) demonstrated the cognitive-satiation latency wall (75,234 thinking tokens, 33.1s P95, 32 timeouts). Uncredentialed models (`deepseek-r1`, `meta/llama-3.3-70b-instruct-maas`) are transparently recorded in `skipped_models` with zero extrapolated metrics.
+- **Historical Archive (`v2.19.0`, `data/benchmarks/model_garden_tournament_results.json`, `run_mode: "historical_snapshot"`)**: Preserves the pre-Gemini 4 14-model baseline (`gemini-3.7-flash` at 4,096 thinking tokens, `gemini-3.6-flash` and `gemini-3.1-pro` sunsetting `2026-12-01`) strictly as a separate historical reference.

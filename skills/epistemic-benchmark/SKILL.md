@@ -55,9 +55,13 @@ All 4 active `COST_PROFILES` align with Google's active Antigravity-signaled mod
 
 ### Reasoning Configuration Contract (`compute_thinking_config`)
 - **Gemini 4 & Gemini 3.8 (`thinking_mode = "level"`)**: Always emit `thinkingConfig: {"thinkingLevel": "..."}` and never send `thinkingBudget`. Legacy integer budgets map deterministically (`0 -> "minimal"`, `<=1024 -> "low"`, `<=4096 -> "medium"`, `>4096 -> "high"`).
-- **Local Antigravity Harness Default (`AntigravityCLIProvider`)**: When `agy` is available on `PATH` and `--venue auto` (default) is active, all `"antigravity-harness"` models (`gemini-3.8-flash`, `gemini-4-hydrogen`, `gemini-4-argon`, `gemini-4-neon`, `gemini-4-carbon`, `claude-sonnet-5-5`, `claude-opus-5-5`, `gpt-oss-120b`) execute locally via `agy --print --output-format json` at `$0.00` external API billing.
 - **Legacy Replay Models (`thinking_mode = "budget"`)**: Deprecated/retired models (`gemini-2.5-flash-lite`, `gemini-3.7-flash`, `gemini-3.6-flash`, `gemini-3.1-pro`, `gemini-2.0-flash-lite`, `gemini-1.5-pro`) remain in `credence/pipeline/model_registry.py` strictly for historical replay or explicit Vertex Model Garden overrides; active `COST_PROFILES` must never reference them.
 - **Surface Alignment Note (Harness vs. API)**: Every active model in `COST_PROFILES` declares `"antigravity-harness"` in `model_registry.py`'s `supported_surfaces` so Antigravity's model catalog serves as an active freshness signal. Other valid API/Vertex models (`gemini-3.5-flash-lite`, `gemini-4-argon`, Anthropic, OpenAI, Ollama) remain supported via explicit CLI/env overrides.
+
+### Local-First Antigravity Execution Policy (`agy` Before Paid APIs)
+- **Default to Local Harness (`--venue auto`)**: Before invoking paid external REST APIs (`--venue api`) or asking the operator to raise cloud/AI Studio billing caps, verify `agy models` and run `"antigravity-harness"` models locally through `AntigravityCLIProvider` (`$0.00` external billing). Use `just benchmark-tournament` as the standard entrypoint.
+- **`agy --print` Flag Order Quirk**: `--print` consumes the immediately following token as the prompt; always pass `--print="<prompt>"` (with `=`) and place `--model <slug>`, `--output-format json`, and `--disable-slash-commands` separately.
+- **Batch Tuning for `high` Thinking Models**: Default `--batch-size 8` works cleanly for `low`/`medium` models; drop to `--batch-size 4` (or `1`) for `high`-deliberation models like `gemini-4-carbon` to avoid 180s per-batch timeouts.
 
 ---
 

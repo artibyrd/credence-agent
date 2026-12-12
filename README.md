@@ -15,7 +15,7 @@ credence-agent/
 │   └── AGENTS.md                    # Master Credence Tier 0 invariants (<800 tokens)
 ├── skills/                          # 6 Credence domain skills (open Agent Skills format)
 │   ├── cloudrun-ops/                # Cloud Run compute, WIF & scale-to-zero ops
-│   ├── epistemic-benchmark/         # Golden 12 benchmarks, Gemini 4/3.8 & check-models
+│   ├── epistemic-benchmark/         # Synthetic fixture benchmarks, Gemini 4/3.8 & check-models
 │   ├── forensic-audit/              # Cluster swarms, DOM grounding (G=1.00) & DCI
 │   ├── invariant-audit/             # 7-manifest parity, attestations & RFC standards
 │   ├── mesh-cluster/                # 13-node Watts-Strogatz mesh & Byzantine Sybil ops

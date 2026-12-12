@@ -1,6 +1,6 @@
 ---
 name: epistemic-benchmark
-description: Run the Golden 12 evaluation benchmark, verify Gemini 4 and 3.8 thinkingLevel calibration across FREE, ECONOMY, BALANCED, and ULTRA profiles, and audit model lifecycle freshness with just check-models.
+description: Run the synthetic fixture benchmark suite, verify Gemini 4 and 3.8 thinkingLevel calibration across FREE, ECONOMY, BALANCED, and ULTRA profiles, and audit model lifecycle freshness with just check-models.
 ---
 
 # Epistemic Benchmark & Model Calibration Skill
@@ -19,7 +19,7 @@ poetry run credence models check
 # Query live Gemini API model catalog to surface newly released or retiring models
 poetry run credence models check --live
 
-# Run Golden 12 benchmark suite and profile inspection
+# Run synthetic fixture benchmark suite and profile inspection
 just benchmark
 just config-verify
 credence profile list
@@ -74,9 +74,9 @@ When running cross-environment benchmarks or shadow audits, enforce the controll
 
 ---
 
-## 4. Golden 12 Calibration & Empirical Tournament Baselines
+## 4. Synthetic Fixture Calibration & Empirical Tournament Baselines
 
-- **Golden 12 Scenarios**: 3 ground-truth news, 3 logical fallacy op-eds, 3 deceptive pattern checkouts, 3 satire/parody articles.
+- **Synthetic Fixture Scenarios**: Ground-truth news, logical fallacy op-eds, deceptive pattern checkouts, and satire/parody articles.
 - **Required Calibration Floors**: 100% verbatim citation grounding ($G = 1.00$), Poe's Law satire neutralization (`1.00` rate), and cascaded Dev-to-Prod triage filtering to preserve FinOps headroom.
 - **Current `v2.26.0` Live Antigravity Baseline (`data/benchmarks/tournament_v2_26_results.json`, `N=104`, `$0.00` spend)**: `gemini-4-argon` (`medium`) and `gemini-4-hydrogen` (`low`) led at `0.7000` Detection F1, `1.0000` Precision, `1.0000` Grounding ($G$), and `1.0000` Satire Neutralization at `$0.14–$0.15 / 1k` commercial API equivalent, while `gemini-4-carbon` (`high`) demonstrated the cognitive-satiation latency wall (75,234 thinking tokens, 33.1s P95, 32 timeouts). Uncredentialed models (`deepseek-r1`, `meta/llama-3.3-70b-instruct-maas`) are transparently recorded in `skipped_models` with zero extrapolated metrics.
 - **Historical Archive (`v2.19.0`, `data/benchmarks/model_garden_tournament_results.json`, `run_mode: "historical_snapshot"`)**: Preserves the pre-Gemini 4 14-model baseline (`gemini-3.7-flash` at 4,096 thinking tokens, `gemini-3.6-flash` and `gemini-3.1-pro` sunsetting `2026-12-01`) strictly as a separate historical reference.

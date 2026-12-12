@@ -253,9 +253,9 @@ When deploying decoupled edge routing between Production and Dev environments on
 1. **Wrangler Route Decoupling**:
    - Top-level `routes = [...]` in `web/wrangler.toml` MUST contain ONLY production apex and production subdomains (`credence.run/*`, `credence.nexus/*`, `credence.report/*`, `credence.foundation/*`, `admin.credence.run/*`, `docs.credence.run/*`).
    - Dev preview routes (`dev.credence.run/*`, `dev.credence.nexus/*`, etc.) MUST be strictly isolated under `[env.dev]` block. Never mix dev routes in top-level production routes to prevent worker route assignment collisions.
-2. **Cloudflare Pages Branch Isolation**:
+2. **Cloudflare Pages Branch Isolation (`inv-dual-env-least-privilege-cicd`)**:
    - Feature branches and dev preview CI (`deploy-dev.yml`) MUST deploy using `--branch=dev` (or `--branch=${{ github.head_ref }}`), publishing exclusively to `https://dev.credence-docs.pages.dev`.
-   - Only production releases (`deploy-edge.yml`) on `main` may pass `--branch=main` (publishing to `https://docs.credence.run`).
+   - Only production releases (`deploy-edge.yml`) on `main` (gated by signed release tags and human review) may pass `--branch=main` (publishing to `https://docs.credence.run`).
 3. **Edge Worker Reverse Proxying for Sub-Subdomains**:
    - Cloudflare Pages custom domains cannot bind to multi-level subdomains (`dev.docs.credence.run`) without zone-level DNS permissions.
    - The Edge Worker (`web/_worker.js`) transparently proxies `https://dev.credence.run/docs/` and `/blog/` directly to `https://dev.credence-docs.pages.dev/` with zero-cache headers (`Cache-Control: no-cache, no-store, must-revalidate`).

@@ -1,7 +1,7 @@
 {
   "name": "credence-agent",
   "displayName": "Credence Ecosystem Toolkit",
-  "version": "2.26.1",
+  "version": "2.26.2",
   "description": "Domain-specific skills, self-contained project overlays, and governance tooling for the Credence epistemic verification ecosystem.",
   "author": {
     "name": "Arthur Davis",
@@ -15,6 +15,6 @@
   "suggestedPrompts": [
     "Audit this article URL using the Credence forensic-audit cluster swarm protocol",
     "Run a Credence invariant-audit across manifests, governance gates, and attestations",
-    "Check active Gemini model lifecycle freshness and run the Golden 12 epistemic-benchmark"
+    "Check active Gemini model lifecycle freshness and run the synthetic fixture epistemic-benchmark"
   ]
 }

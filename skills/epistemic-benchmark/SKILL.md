@@ -27,7 +27,12 @@ credence profile list
 # Pre-flight dry run ($0.00 spend, zero network calls) & live multi-provider corpus tournament
 # Defaults to local Antigravity CLI harness (--venue auto -> AntigravityCLIProvider at $0.00 API cost)
 poetry run python -m credence.pipeline.cross_model_benchmark --dry-run --max-spend-usd 6.00
+# Run multi-provider calibration corpus tournament (defaults to local Antigravity CLI at $0.00 spend)
 poetry run python -m credence.pipeline.cross_model_benchmark --venue auto --max-spend-usd 6.00 --output data/benchmarks/tournament_v2_26_results.json
+
+# Run domain-agnostic longitudinal audit replay against historical baselines (local-first --venue auto)
+just replay --baseline web/credence.report/reports.json --profile balanced --dry-run
+poetry run credence replay --baseline web/credence.report/reports.json --source auto --venue auto --profile balanced --model gemini-4-hydrogen --output /tmp/replay_delta.json --markdown-out /tmp/replay_delta.md
 
 # Direct commercial API venue override (enforces hard spend cap before every request)
 poetry run python -m credence.pipeline.cross_model_benchmark --venue api --models gemini-3.8-flash,gemini-4-neon --max-spend-usd 6.00

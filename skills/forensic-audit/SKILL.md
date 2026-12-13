@@ -92,7 +92,12 @@ To prevent cherry-picking bias during local news investigations, seed cohorts mu
 ---
 
 ## Strict Grounding & Invariant Guardrails
-- **`inv-verbatim-grounding` ($G=1.00$)**: Cited quotes must match source text character-for-character with zero synthetic prefix drift. Hallucinations incur an autonomous 50% score slash.
+- **`inv-verbatim-grounding` ($G=1.00$)**: Cited quotes must match source text character-for-character with zero synthetic prefix drift. `evaluate_snapshot` strips any `is_grounded=False` finding before assembling `AuditReport.violations` so 100% of emitted violations satisfy $G=1.00$ (never rely solely on scoring-stage skipping).
+- **Body-vs-DOM Calibration Boundaries**:
+  - **Site-Level Rules (`SPJ-4.2`)**: Trafilatura body extraction strips headers/footers. Check `ExtractedContent.has_accountability_links` from the full raw HTML DOM before flagging missing corrections/contact channels; never infer `SPJ-4.2` from body-only text.
+  - **Byline Recovery**: When Trafilatura omits SPA/CSS-module bylines, `extract_fallback_byline` inspects `<meta name="author">`, JSON-LD `author`, `rel="author"`, and `class*=byline` (rejecting date-only strings) to avoid false `-20` DCI penalties and `SPJ-4.1` drift.
+  - **Use-Mention Distinction**: Reporting *about* third-party dark patterns (`DP-1.x`), fallacies, or conflicts of interest is journalism, not a violation by the reporting article itself.
+  - **Single-Source Blotter Calibration (`SPJ-1.1` / `SPJ-1.3`)**: Crime, arrest, and crash briefs relying exclusively on a single law-enforcement agency (`DPS said`, `police department said`, `was arrested on suspicion of`, `probable cause statement`) without independent witness or defense corroboration MUST retain single-source blotter suspicion; brief multi-topic news digests summarizing linked reporting must not be penalized as unsourced claims.
 - **`inv-topic-entropy-defense` ($H < 0.30$)**: Detect astroturfing coordination via the canonical entropy engine (`credence/pipeline/entropy.py`) using penalized Shannon entropy:
   $$H_{\text{penalized}} = H_{\text{norm}} \times (1 - C_{\text{top3}}) \times \text{MATTR}_{W}$$
   where $H_{\text{norm}}$ is normalized token entropy, $C_{\text{top3}}$ is top-3 token concentration, and $\text{MATTR}_{W}$ is length-invariant Moving-Average Type-Token Ratio ($W = 50$ content tokens). If $H_{\text{penalized}} < 0.30$ (`ASTROTURF_ENTROPY_THRESHOLD`), flag payload repetition and trigger astroturfing quarantine.

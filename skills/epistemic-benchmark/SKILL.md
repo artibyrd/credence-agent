@@ -65,8 +65,16 @@ All 4 active `COST_PROFILES` align with Google's active Antigravity-signaled mod
 
 ### Local-First Antigravity Execution Policy (`agy` Before Paid APIs)
 - **Default to Local Harness (`--venue auto`)**: Before invoking paid external REST APIs (`--venue api`) or asking the operator to raise cloud/AI Studio billing caps, verify `agy models` and run `"antigravity-harness"` models locally through `AntigravityCLIProvider` (`$0.00` external billing). Use `just benchmark-tournament` as the standard entrypoint.
+- **Catalog Rotation Override (`--model <slug>`)**: Check `agy models` before batch replays; when a profile's default model rotates off the local `agy` catalog (e.g., `gemini-3.8-flash` in Dec 2026), pass an explicit active harness model (`--model gemini-4-hydrogen`, `--model gemini-4-neon`, or `--model claude-sonnet-5-5`) with `--venue auto` or `--venue agy` to stay at `$0.00` external billing.
 - **`agy --print` Flag Order Quirk**: `--print` consumes the immediately following token as the prompt; always pass `--print="<prompt>"` (with `=`) and place `--model <slug>`, `--output-format json`, and `--disable-slash-commands` separately.
 - **Batch Tuning for `high` Thinking Models**: Default `--batch-size 8` works cleanly for `low`/`medium` models; drop to `--batch-size 4` (or `1`) for `high`-deliberation models like `gemini-4-carbon` to avoid 180s per-batch timeouts.
+
+### Longitudinal Replay Regression Gate (`credence replay`)
+- **Two-Stage Gate Before Catalog Resealing**:
+  1. Run `just replay --baseline web/credence.report/reports.json --profile balanced --dry-run` first to audit synthetic-URL/dummy-hash filtering (including disguised sequential-hex hashes under real domains), archived DOM hit rate (`data/snapshots/` by SHA-256 + canonical URL), and API-equivalent cost.
+  2. Run **Stage 1** (stratified landmark + control cohort + cross-family consensus + `compute_consensus_verdict` Galileo/rogue check), then **Stage 2** (full authentic cohort + Plan 4 `MATTR` entropy audit).
+  3. **Stop-on-Regression Rule**: If any control spikes above `LOW_SUSPICION`, emitted $G < 1.00$, satire misclassifies, or single-source blotter/COI anchors drop, STOP and remediate with seam unit tests + targeted re-replay before resealing `reports.json` or `genesis_attestations.json`.
+- **`v2.27.0` Empirical Replay Reference (`$0.00` external spend via `agy`)**: Post-remediation `gemini-4-hydrogen` achieved $G = 1.00$, Spearman $\rho = 0.8664$, `0/14` `SPJ-4.2` false positives, Tier A DCIs across controls (`100.0` ProPublica/NPR, `96.2` The Markup at `100%` bylines), and `42.2`/`41.4` (`SUSPICIOUS`) single-source blotter fidelity on SR-347 alongside `0.873`–`0.891` Plan 4 `MATTR` entropy (`0` false astroturf flags across `N = 74`).
 
 ---
 

@@ -127,9 +127,9 @@ When deploying containers under `min_instance_count = 0`:
 
 ## 5. Multi-Plane Live Deployment Verification Gate
 
-Prior to finalizing any release, verify live health across both Cloud Run compute instances and Cloudflare Edge custom domains using automated Python probe scripts with cache-busting headers (`Cache-Control: no-cache`):
-- Dev Cloud Run: `https://credence-dev-865363499314.us-central1.run.app/health`
-- Prod Cloud Run: `https://credence-server-663899237633.us-central1.run.app/health`
+Prior to finalizing any release, verify live health across both Cloud Run compute instances and Cloudflare Edge custom domains using automated Python probe scripts with cache-busting headers (`Cache-Control: no-cache`) and an explicit `User-Agent` header (e.g., `Credence-Probe/2.x` — Python `urllib`'s default `User-Agent` triggers Cloudflare error 1010 `HTTP 403` on `*.credence.run`):
+- Dev Cloud Run (resolve dynamically via `gcloud run services describe credence-dev --region us-central1 --project credence-dev-495173 --format="value(status.url)"`): `https://credence-dev-wukzqiyqbq-uc.a.run.app/health`
+- Prod Cloud Run (resolve dynamically via `gcloud run services describe credence-server --region us-central1 --project credence-prod-505902 --format="value(status.url)"`): `https://credence-server-psgqr4nwoq-uc.a.run.app/health`
 - Edge Apex: `https://credence.run/`
 - Edge Docs: `https://docs.credence.run/app.js`
 - Edge Nexus / Reports: `https://credence.nexus/`, `https://credence.report/`
@@ -139,10 +139,10 @@ When preparing milestone reviews:
 1. Every PR opened against `main` automatically triggers `deploy-dev.yml` to build and deploy the compute container to `credence-dev-495173`.
 2. Monitor the run via `gh run watch` to confirm container build, deployment, and live health check step pass.
 3. Construct an Interactive Verification Matrix in `walkthrough.md` linking live Dev endpoints:
-   - Base Service Health: `https://credence-dev-865363499314.us-central1.run.app/health`
-   - Dynamic Mesh Status: `https://credence-dev-865363499314.us-central1.run.app/api/v1/mesh/status`
-   - SRE & Topology Telemetry: `https://credence-dev-865363499314.us-central1.run.app/api/v1/mesh/stats`
-   - SQL Aggregate Rankings: `https://credence-dev-865363499314.us-central1.run.app/api/rankings/rules`
+   - Base Service Health: `https://credence-dev-wukzqiyqbq-uc.a.run.app/health`
+   - Dynamic Mesh Status: `https://credence-dev-wukzqiyqbq-uc.a.run.app/api/v1/mesh/status`
+   - SRE & Topology Telemetry: `https://credence-dev-wukzqiyqbq-uc.a.run.app/api/v1/mesh/stats`
+   - SQL Aggregate Rankings: `https://credence-dev-wukzqiyqbq-uc.a.run.app/api/rankings/rules`
 4. Confirm live response payloads before presenting `walkthrough.md` for human Mk1 Eyeball review.
 
 ### 5.2 Push-and-Delegate CI/CD Governance

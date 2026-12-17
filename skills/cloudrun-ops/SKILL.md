@@ -128,8 +128,8 @@ When deploying containers under `min_instance_count = 0`:
 ## 5. Multi-Plane Live Deployment Verification Gate
 
 Prior to finalizing any release, verify live health across both Cloud Run compute instances and Cloudflare Edge custom domains using automated Python probe scripts with cache-busting headers (`Cache-Control: no-cache`):
-- Dev Cloud Run: `https://credence-dev-wukzqiyqbq-uc.a.run.app/health`
-- Prod Cloud Run: `https://credence-server-psgqr4nwoq-uc.a.run.app/health`
+- Dev Cloud Run: `https://credence-dev-865363499314.us-central1.run.app/health`
+- Prod Cloud Run: `https://credence-server-663899237633.us-central1.run.app/health`
 - Edge Apex: `https://credence.run/`
 - Edge Docs: `https://docs.credence.run/app.js`
 - Edge Nexus / Reports: `https://credence.nexus/`, `https://credence.report/`
@@ -139,10 +139,10 @@ When preparing milestone reviews:
 1. Every PR opened against `main` automatically triggers `deploy-dev.yml` to build and deploy the compute container to `credence-dev-495173`.
 2. Monitor the run via `gh run watch` to confirm container build, deployment, and live health check step pass.
 3. Construct an Interactive Verification Matrix in `walkthrough.md` linking live Dev endpoints:
-   - Base Service Health: `https://credence-dev-wukzqiyqbq-uc.a.run.app/health`
-   - Dynamic Mesh Status: `https://credence-dev-wukzqiyqbq-uc.a.run.app/api/v1/mesh/status`
-   - SRE & Topology Telemetry: `https://credence-dev-wukzqiyqbq-uc.a.run.app/api/v1/mesh/stats`
-   - SQL Aggregate Rankings: `https://credence-dev-wukzqiyqbq-uc.a.run.app/api/rankings/rules`
+   - Base Service Health: `https://credence-dev-865363499314.us-central1.run.app/health`
+   - Dynamic Mesh Status: `https://credence-dev-865363499314.us-central1.run.app/api/v1/mesh/status`
+   - SRE & Topology Telemetry: `https://credence-dev-865363499314.us-central1.run.app/api/v1/mesh/stats`
+   - SQL Aggregate Rankings: `https://credence-dev-865363499314.us-central1.run.app/api/rankings/rules`
 4. Confirm live response payloads before presenting `walkthrough.md` for human Mk1 Eyeball review.
 
 ### 5.2 Push-and-Delegate CI/CD Governance
@@ -183,6 +183,9 @@ In automated CI/CD workflows (`deploy-dev.yml`, `deploy-backend.yml`), container
       --set-env-vars="CREDENCE_ENV=production"
 ```
 Passing `--clear-secrets` ensures that stale secret references from earlier revisions are safely purged before applying fresh environment variables.
+
+- **Secret Version Readiness Preflight**: Terraform `secret_manager.tf` creates secret containers empty when `var.<key>` is unset (`count = var.admin_api_key != "" ? 1 : 0`). Before pushing a PR that adds a new `--set-secrets` entry to `deploy-dev.yml` or `deploy-backend.yml`, verify the target GCP project has an active `:latest` version or proactively provide the operator with:
+  `openssl rand -hex 32 | gcloud secrets versions add <secret-id> --data-file=- --project=<project-id>`
 
 
 ### 6. Scale-to-Zero Decoupled Heartbeat Pattern (`min_instances = 0`)

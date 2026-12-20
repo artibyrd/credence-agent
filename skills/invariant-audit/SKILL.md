@@ -41,7 +41,8 @@ Verify simultaneous synchronization across all 7 version manifests (`just sync-v
 - **Gate 9 (`test_roadmap_pure_forward_looking_and_horizon_integrity`)**: Pure forward-looking roadmap with no completed features lingering in horizon queues.
 - **Gates 13–15**: Narrative plot fidelity, linked invariants (`[`inv-...`](/docs/invariants#inv-...)`), zero `file:///` URIs, and resolving links/anchors.
 - **Vector SVG & Overlay Parity**: Dark-theme SVG tokens (`#090d16`, `#050810`), descriptive figcaptions, SHA-256 parity between `credence-docs/assets/illustrations/` and `credence/web/assets/illustrations/`, and SHA-256 parity between `credence-agent/overrides/` and `credence/.agents/overrides/`.
-- **Platform Hygiene Gates**: Zero tracked vendor IDE dotfolders (`.gemini/`, `.vscode/`, `.cursor/`, `.idea/`), `.gemini/` ignored in every repo `.gitignore`, zero machine-local paths (`/home/<user>/`, `/Users/<user>/`), and 1,000-LOC anti-god-file safety rail.
+- **Platform Hygiene Gates**: Zero tracked vendor IDE dotfolders (`.gemini/`, `.vscode/`, `.cursor/`, `.idea/`), `.gemini/` ignored in every repo `.gitignore`, zero machine-local paths (`/home/<user>/`, `/Users/<user>/`), zero hardcoded `/usr/bin/...` tool paths in tests (`test_zero_hardcoded_absolute_tool_paths_in_tests`), and 1,000-LOC anti-god-file safety rail.
+- **Cryptographic Catalog & WebCrypto Playwright Gate (`just test-web-crypto`)**: `test_all_three_static_catalogs_per_item_ed25519_and_node_webcrypto_parity` verifies every individual item across `reports.json` and both `genesis_attestations.json` catalogs in Python + Node WebCrypto; `test_credence_widget_byte_parity_and_fail_closed_ui_contracts` enforces byte-identical widget copies; `tests/governance/test_web_crypto_playwright.py` drives real Chromium UI clicks/searches across valid, 1-byte-tampered, untrusted-signer, unsigned CAS, XSS, and `<credence-badge>` replay scenarios.
 
 ### 4. Autonomous RFC Standards Governance & Golden Control Corpus
 - **3-Tier Hierarchy**: Standards belong strictly to Tier 0 (`UNIVERSAL_GENERAL`), Tier 1 (`DOMAIN_SPECIALIST`), or Tier 2 (`SOVEREIGN_NICHE`).
@@ -53,7 +54,7 @@ Verify simultaneous synchronization across all 7 version manifests (`just sync-v
 ### 5. Zero-Mock Telemetry Boundary (`inv-production-telemetry-boundary`)
 Enforced by `tests/governance/test_production_telemetry_boundary.py`:
 1. **Zero Synthetic Generators**: No synthetic audit generators or `Math.random` loops in live web workstations.
-2. **Authentic WebCrypto**: Real `SubtleCrypto.digest` and `verifyEd25519Signature` over RFC 8785 canonical bytes (no `setTimeout` fake spinners).
+2. **Authentic WebCrypto**: Real `SubtleCrypto.digest` and deep fail-closed `verifyAuditReport` over RFC 8785 canonical JSON bytes (`result?.valid === true && result.payload`, `trustedSigner` provenance, strict 64-hex CAS comparison, and `window.location`-bound `<credence-badge>` — no `setTimeout` fake spinners or truthy-object checks).
 3. **No Error Masking**: Workstation `catch` blocks surface authentic errors rather than fake "saved locally" states.
 4. **Authentic Standalone State**: Unpeered nodes report `STANDALONE (UNPEERED)` ($N=1, f=0$) and $0.0\%$ worksharing efficiency.
 

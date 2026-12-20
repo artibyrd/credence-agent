@@ -184,8 +184,11 @@ In automated CI/CD workflows (`deploy-dev.yml`, `deploy-backend.yml`), container
 ```
 Passing `--clear-secrets` ensures that stale secret references from earlier revisions are safely purged before applying fresh environment variables.
 
-- **Secret Version Readiness Preflight**: Terraform `secret_manager.tf` creates secret containers empty when `var.<key>` is unset (`count = var.admin_api_key != "" ? 1 : 0`). Before pushing a PR that adds a new `--set-secrets` entry to `deploy-dev.yml` or `deploy-backend.yml`, verify the target GCP project has an active `:latest` version or proactively provide the operator with:
-  `openssl rand -hex 32 | gcloud secrets versions add <secret-id> --data-file=- --project=<project-id>`
+- **Secret Existence, Version & IAM Readiness Preflight**: Before adding any `--set-secrets` entry to `deploy-dev.yml` or `deploy-backend.yml`, verify all three prerequisites in each target GCP project (`credence-dev-495173` / `credence-prod-505902`):
+  1. The secret container exists (`gcloud secrets create <secret-id> --replication-policy=automatic --project=<project-id>`).
+  2. An active `:latest` version is populated without trailing newlines (`openssl rand -hex 32 | tr -d '\n' | gcloud secrets versions add <secret-id> --data-file=- --project=<project-id>`).
+  3. The active Cloud Run revision service account (`gcloud run services describe <service> ... --format='value(spec.template.spec.serviceAccountName)'`, falling back to `<project-number>-compute@developer.gserviceaccount.com`) holds `roles/secretmanager.secretAccessor` on `<secret-id>`.
+  Always verify the operator's interactive login shell (`$SHELL`, e.g. `fish` vs. `bash`) before emitting copy-paste provisioning commands, and hold `--set-secrets` wiring until confirmed provisioned.
 
 
 ### 6. Scale-to-Zero Decoupled Heartbeat Pattern (`min_instances = 0`)

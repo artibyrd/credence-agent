@@ -16,7 +16,7 @@ Use this skill when evaluating epistemic calibration, benchmarking active LLM pr
 just check-models
 poetry run credence models check
 
-# Query live Gemini API model catalog to surface newly released or retiring models
+# Query live Gemini API AND local `agy models` catalog to surface newly released, rotated, or retiring models
 poetry run credence models check --live
 
 # Run synthetic fixture benchmark suite and profile inspection
@@ -34,8 +34,8 @@ poetry run python -m credence.pipeline.cross_model_benchmark --venue auto --max-
 just replay --baseline web/credence.report/reports.json --profile balanced --dry-run
 poetry run credence replay --baseline web/credence.report/reports.json --source auto --venue auto --profile balanced --model gemini-4-hydrogen --output /tmp/replay_delta.json --markdown-out /tmp/replay_delta.md
 
-# Direct commercial API venue override (enforces hard spend cap before every request)
-poetry run python -m credence.pipeline.cross_model_benchmark --venue api --models gemini-3.8-flash,gemini-4-neon --max-spend-usd 6.00
+# Direct commercial API venue override (enforces fail-closed pricing + hard spend cap before every request)
+poetry run python -m credence.pipeline.cross_model_benchmark --venue api --models gemini-4-hydrogen,gemini-4-neon --max-spend-usd 6.00
 
 # Run bicameral shadow audits & federation bridge experiments
 just experiment shadow-audit
@@ -47,21 +47,22 @@ poetry run pytest tests/unit/pipeline/test_model_registry.py tests/unit/pipeline
 
 ---
 
-## 2. Active Antigravity-Aligned Cost Profiles (Gemini 3.8 & Gemini 4)
+## 2. Active Antigravity-Aligned Cost Profiles (Gemini 4 & Helium)
 
-All 4 active `COST_PROFILES` align with Google's active Antigravity-signaled model catalog and use `thinkingConfig.thinkingLevel` (`minimal` | `low` | `medium` | `high`), never combining `thinkingLevel` and `thinkingBudget` in the same request (which returns `400 Bad Request` on Gemini 4):
+All active `COST_PROFILES` (`OFFLINE`, `FREE`, `ECONOMY`, `BALANCED`, `ULTRA`) are wired directly into `evaluate_snapshot` via `get_llm_provider(..., model_id=...)` (including real triage and ambiguity escalation routing). All LLM profiles align with Google's active Antigravity-signaled model catalog (`gemini-4-hydrogen`, `gemini-helium`, `gemini-4-neon`, `gemini-4-carbon`) and use `thinkingConfig.thinkingLevel` (`minimal` | `low` | `medium` | `high`), never combining `thinkingLevel` and `thinkingBudget` in the same request (which returns `400 Bad Request` on Gemini 4):
 
 | Profile | Primary Model | Escalation Model | Triage Model | Thinking Level | Intended Role |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **`FREE`** | `gemini-3.8-flash` | `gemini-3.8-flash` | `gemini-3.8-flash` | `minimal` | Zero-spend / offline heuristic fallback & smoke runs |
-| **`ECONOMY`** | `gemini-3.8-flash` | `gemini-3.8-flash` | `gemini-3.8-flash` | `low` (`minimal` triage) | High-throughput dev & sentinel screening |
-| **`BALANCED`** | `gemini-3.8-flash` | `gemini-4-neon` | `gemini-3.8-flash` | `medium` (`minimal` triage) | Pareto-optimal production default |
-| **`ULTRA`** | `gemini-4-neon` | `gemini-4-carbon` | `gemini-4-hydrogen` | `high` (`low` triage) | Deep forensic / long-form & escalation audits |
+| **`OFFLINE`** | `offline-heuristic` | `offline-heuristic` | `offline-heuristic` | `minimal` (no LLM) | Guaranteed `$0.00` structural heuristic fallback & air-gapped runs |
+| **`FREE`** | `gemini-4-hydrogen` | `gemini-4-hydrogen` | `gemini-4-hydrogen` | `minimal` | Zero-spend / free-tier smoke runs (`250k tok/day`) |
+| **`ECONOMY`** | `gemini-4-hydrogen` | `gemini-4-hydrogen` | `gemini-4-hydrogen` | `low` (`minimal` triage) | High-throughput dev & sentinel screening (`$0.15/day`) |
+| **`BALANCED`** | `gemini-4-hydrogen` | `gemini-4-neon` | `gemini-4-hydrogen` | `medium` (`minimal` triage) | Pareto-optimal production default with ambiguity escalation (`$0.50/day`) |
+| **`ULTRA`** | `gemini-4-neon` | `gemini-4-carbon` | `gemini-4-hydrogen` | `high` (`low` triage) | Deep forensic / long-form & escalation audits (`$5.00/day`) |
 
 ### Reasoning Configuration Contract (`compute_thinking_config`)
-- **Gemini 4 & Gemini 3.8 (`thinking_mode = "level"`)**: Always emit `thinkingConfig: {"thinkingLevel": "..."}` and never send `thinkingBudget`. Legacy integer budgets map deterministically (`0 -> "minimal"`, `<=1024 -> "low"`, `<=4096 -> "medium"`, `>4096 -> "high"`).
+- **Gemini 4, Helium & 3.8 (`thinking_mode = "level"`)**: Always emit `thinkingConfig: {"thinkingLevel": "..."}` and never send `thinkingBudget`. Legacy integer budgets map deterministically (`0 -> "minimal"`, `<=1024 -> "low"`, `<=4096 -> "medium"`, `>4096 -> "high"`).
 - **Legacy Replay Models (`thinking_mode = "budget"`)**: Deprecated/retired models (`gemini-2.5-flash-lite`, `gemini-3.7-flash`, `gemini-3.6-flash`, `gemini-3.1-pro`, `gemini-2.0-flash-lite`, `gemini-1.5-pro`) remain in `credence/pipeline/model_registry.py` strictly for historical replay or explicit Vertex Model Garden overrides; active `COST_PROFILES` must never reference them.
-- **Surface Alignment Note (Harness vs. API)**: Every active model in `COST_PROFILES` declares `"antigravity-harness"` in `model_registry.py`'s `supported_surfaces` so Antigravity's model catalog serves as an active freshness signal. Other valid API/Vertex models (`gemini-3.5-flash-lite`, `gemini-4-argon`, Anthropic, OpenAI, Ollama) remain supported via explicit CLI/env overrides.
+- **Surface Alignment Note (Harness vs. API)**: Every active LLM model in `COST_PROFILES` declares `"antigravity-harness"` in `model_registry.py`'s `supported_surfaces` so Antigravity's model catalog (`agy models`, audited by `credence models check --live`) serves as an active freshness signal. Rotated-off harness models (`gemini-3.8-flash`, `gemini-4-argon`, `gpt-oss-120b`) and other valid API/Vertex/Ollama models remain supported via explicit CLI/env overrides, and `compute_call_cost_usd` fails closed on unpriced billable API models.
 
 ### Local-First Antigravity Execution Policy (`agy` Before Paid APIs)
 - **Default to Local Harness (`--venue auto`)**: Before invoking paid external REST APIs (`--venue api`) or asking the operator to raise cloud/AI Studio billing caps, verify `agy models` and run `"antigravity-harness"` models locally through `AntigravityCLIProvider` (`$0.00` external billing). Use `just benchmark-tournament` as the standard entrypoint.
@@ -91,5 +92,6 @@ When running cross-environment benchmarks or shadow audits, enforce the controll
 
 - **Synthetic Fixture Scenarios**: Ground-truth news, logical fallacy op-eds, deceptive pattern checkouts, and satire/parody articles.
 - **Required Calibration Floors**: 100% verbatim citation grounding ($G = 1.00$), Poe's Law satire neutralization (`1.00` rate), and cascaded Dev-to-Prod triage filtering to preserve FinOps headroom.
-- **Current `v2.26.0` Live Antigravity Baseline (`data/benchmarks/tournament_v2_26_results.json`, `N=104`, `$0.00` spend)**: `gemini-4-argon` (`medium`) and `gemini-4-hydrogen` (`low`) led at `0.7000` Detection F1, `1.0000` Precision, `1.0000` Grounding ($G$), and `1.0000` Satire Neutralization at `$0.14–$0.15 / 1k` commercial API equivalent, while `gemini-4-carbon` (`high`) demonstrated the cognitive-satiation latency wall (75,234 thinking tokens, 33.1s P95, 32 timeouts). Uncredentialed models (`deepseek-r1`, `meta/llama-3.3-70b-instruct-maas`) are transparently recorded in `skipped_models` with zero extrapolated metrics.
-- **Historical Archive (`v2.19.0`, `data/benchmarks/model_garden_tournament_results.json`, `run_mode: "historical_snapshot"`)**: Preserves the pre-Gemini 4 14-model baseline (`gemini-3.7-flash` at 4,096 thinking tokens, `gemini-3.6-flash` and `gemini-3.1-pro` sunsetting `2026-12-01`) strictly as a separate historical reference.
+- **`v2.26.0` Live Antigravity Frontier Baseline (`data/benchmarks/tournament_v2_26_results.json`, `run_mode: "live_empirical"`, synthetic LLM-labeled `N=104`, `$0.00` spend)**: `gemini-4-argon` (`medium`) and `gemini-4-hydrogen` (`low`) led at `0.7000` Detection F1, `1.0000` Precision, `1.0000` Grounding ($G$), and `1.0000` Satire Neutralization at `$0.1490` / `$0.1357` per 1k commercial API equivalent (batch-amortized P50 `batch÷8`), while `gemini-4-carbon` (`high`, `batch÷4`) demonstrated the cognitive-satiation latency wall (75,234 thinking tokens, 33.1s amortized P95, 32 timeouts). Uncredentialed models (`deepseek-r1`, `meta/llama-3.3-70b-instruct-maas`) were transparently recorded in `skipped_models` with zero extrapolated metrics.
+- **`v2.32.0` Live Colab GPU Open-Weights Baseline (`data/benchmarks/tournament_v2_32_open_weights.json`, `run_mode: "live_empirical"`, Ollama `0.40.25` on `NVIDIA L4` & `NVIDIA A100-SXM4-40GB`, `$0.00` API spend)**: Dual-track evaluation across Track A (`N=104` synthetic corpus, `batch_size=1` `single_article_ms` + 24-article `batch_size=4` probe) and Track B (`N=12` real archived DOM cohort: `6` `inmaricopa.com` + `6` investigative controls). Key finding: `ollama/llama3.1:8b` (`F1=0.6667` via `P=0.5000/R=1.0000`, `Satire=0.0000`), `ollama/gemma3:27b` (`F1=0.7544`), and `ollama/llama3.3:70b-instruct-q3_K_M` (`F1=0.7091`) all collapse to `6/6` control false positives on Track B, whereas reasoning-distilled **`ollama/deepseek-r1:14b`** (`Q4_K_M`, L4) achieved the highest open-weights `RuleMicroF1=0.3784` and strongest Track B separation (`InMaricopaMean=57.72` vs. `ControlsMean=34.23`, `FP>LOW=2/6`, Spearman $\rho=0.5552$, scoring NPR `0.0 CLEAN` and The Markup `11.0 CLEAN`).
+- **Retracted `v2.19.0` Projection Fixture (`data/benchmarks/model_garden_tournament_results.json`, `run_mode: "illustrative_projection"`)**: Deterministic unit-test projection authored in `v2.19.0` for cost-governance schema tests; never executed against live LLM APIs and never cited as empirical data.

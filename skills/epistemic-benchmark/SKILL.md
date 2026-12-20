@@ -77,6 +77,11 @@ All active `COST_PROFILES` (`OFFLINE`, `FREE`, `ECONOMY`, `BALANCED`, `ULTRA`) a
   3. **Stop-on-Regression Rule**: If any control spikes above `LOW_SUSPICION`, emitted $G < 1.00$, satire misclassifies, or single-source blotter/COI anchors drop, STOP and remediate with seam unit tests + targeted re-replay before resealing `reports.json` or `genesis_attestations.json`.
 - **`v2.27.0` Empirical Replay Reference (`$0.00` external spend via `agy`)**: Post-remediation `gemini-4-hydrogen` achieved $G = 1.00$, Spearman $\rho = 0.8664$, `0/14` `SPJ-4.2` false positives, Tier A DCIs across controls (`100.0` ProPublica/NPR, `96.2` The Markup at `100%` bylines), and `42.2`/`41.4` (`SUSPICIOUS`) single-source blotter fidelity on SR-347 alongside `0.873`–`0.891` Plan 4 `MATTR` entropy (`0` false astroturf flags across `N = 74`).
 
+### Dual-Track Open-Weights Protocol (Colab GPU / Local Ollama)
+- **Always Pair Track A + Track B:** Never ship open-weights routing recommendations from synthetic Track A (`calibration_corpus_v1.json`) alone — non-reasoning `8B`–`70B` models pass synthetic smoke checks while collapsing to `5/6`–`6/6` control false positives on full-length archived journalism (`Track B`). Always run both tracks using Credence's canonical `_evaluate_model_on_corpus` and `credence replay` cohort harness.
+- **Bounded Local Concurrency & KV Cache Tuning:** Start Ollama with `OLLAMA_NUM_PARALLEL=2`, `OLLAMA_FLASH_ATTENTION=1`, and `OLLAMA_KV_CACHE_TYPE=q8_0`, and wrap the provider in `_MeteredReplayProvider(provider, concurrency=2)` matching `OLLAMA_NUM_PARALLEL` so 14-cluster `asyncio.gather` bursts never hit 60-second HTTP timeouts.
+- **Cross-Vendor Factory Isolation:** Preserve `resolve_compatible_model_id` across all `get_llm_provider(...)` and `resolve_role_provider(...)` paths so Gemini profile defaults never leak into single-key Ollama, Claude, OpenAI, or DeepSeek sessions.
+
 ---
 
 ## 3. Bicameral Experimentation & Controlled Independent Variables

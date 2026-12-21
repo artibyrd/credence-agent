@@ -23,7 +23,7 @@ Verify simultaneous synchronization across all 7 version manifests (`just sync-v
 6. Multi-domain HTML badges across all 5 web workstations (`web/` + `credence-docs/`)
 7. Open Graph social card assets (`og-card.svg` and `og-card.png`)
 
-`just sync-version <version>` invokes `poetry run credence audit-docs --update`, deriving `__version__` dynamically from package metadata and minting Ed25519 cryptographic signatures in `credence-docs/assets/attestations.json`.
+`just sync-version <version>` invokes `poetry run credence audit-docs --verify-changed --base main`, deriving `__version__` dynamically from package metadata and merging Ed25519 cryptographic signatures into `credence-docs/assets/attestations.json` only for changed or explicitly verified docs/essays (preserving untouched files' prior `verified_version`, `last_verified`, and receipts).
 
 ### 2. Dynamic Invariant Canon Naming ("The Invariant Bible")
 - Scan public web surfaces (`web/`), documentation (`credence-docs/docs/`), sitemaps, and navigation footers.
@@ -31,12 +31,12 @@ Verify simultaneous synchronization across all 7 version manifests (`just sync-v
 - Enforce dynamic references to **The Invariant Bible** or **Living Canon of System Invariants**.
 
 ### 3. Tier 2 Shift-Left Automated Integrity Gates (`credence/tests/governance/`)
-- **Gate 1 (`test_docs_attestation_and_manifest_version_parity`)**: 7-manifest version synchronization and Ed25519 signature validity.
+- **Gate 1 (`test_docs_attestation_and_manifest_version_parity`)**: Honest per-doc `content_sha256` match against disk, valid semver `verified_version <= current`, frontmatter↔receipt parity, zero missing/orphaned receipts, and valid Ed25519 signatures (never forces blanket bumps on untouched docs).
 - **Gate 2 (`test_all_registered_playgrounds_have_active_dom_mounts`)**: Every registered playground has an active DOM mount handler.
-- **Gate 3 (`test_docs_cli_commands_and_flags_validity`)**: Documented CLI subcommands match `credence/cli/`.
+- **Gate 3 (`test_docs_cli_commands_and_flags_validity`)**: Documented CLI subcommands match `credence/cli/` and enforce strict `--flag` checks on `v2.22.0+` docs.
 - **Gate 4 (`test_docs_justfile_recipes_exist`)**: Documented `just` invocations exist in `Justfile` / `just/*.just`.
 - **Gate 5 (`test_zero_hardcoded_invariant_counts_in_docs`)**: Prohibits hardcoded invariant counts.
-- **Gates 6–7 (`test_docs_minimum_meaningful_length`, `test_zero_empty_or_sparse_sections`)**: Archetype word-count floors and non-empty sections.
+- **Gates 6–7 (`test_docs_minimum_meaningful_length`, `test_zero_empty_or_sparse_sections`)**: Honest anti-stub length floors (`150` words docs / `200` words blog, avoiding boilerplate padding) and non-empty sections.
 - **Gate 8 (`test_zero_pseudo_box_art_and_dashed_boundaries_invariant`)**: Zero dashed borders, loose-pipe pseudo-boxes, or bare ASCII arrows in docs.
 - **Gate 9 (`test_roadmap_pure_forward_looking_and_horizon_integrity`)**: Pure forward-looking roadmap with no completed features lingering in horizon queues.
 - **Gates 13–15**: Narrative plot fidelity, linked invariants (`[`inv-...`](/docs/invariants#inv-...)`), zero `file:///` URIs, and resolving links/anchors.

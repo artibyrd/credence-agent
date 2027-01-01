@@ -14,6 +14,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 import tomllib
 
 ECOSYSTEM_DIR = Path(__file__).resolve().parent.parent.parent
@@ -172,7 +173,7 @@ def validate_triad_version_parity(
     return errors
 
 REPO_DESCRIPTIONS = {
-    "credence": "Compute & Execution Plane (FastAPI, FastMCP, SQLite, Cloud Run)",
+    "credence": "Compute & Execution Plane (Starlette, FastMCP, SQLite, Cloud Run)",
     "credence-docs": "Edge Documentation & Workstation Plane (Zero-Build Vanilla Web UI, Invariant Canon)",
     "credence-agent": "Declarative Governance Plane (Skills, Subagent Specs, Knowledge Linters)",
 }
@@ -258,7 +259,7 @@ This pull request bundles verified architectural milestones, governance enhancem
 """
     return md
 
-def create_or_update_prs(title: str) -> None:
+def create_or_update_prs(title: str, body_file: str | None = None) -> None:
     # Deterministic Tier 2 Version-Bump & PR-Title Parity Gate (hard fail before pushing)
     version_errors = validate_triad_version_parity(title)
     if version_errors:
@@ -266,6 +267,13 @@ def create_or_update_prs(title: str) -> None:
         for err in version_errors:
             print(f"   • {err}")
         sys.exit(1)
+
+    explicit_body_path: Path | None = None
+    if body_file:
+        explicit_body_path = Path(body_file).expanduser().resolve()
+        if not explicit_body_path.is_file():
+            print(f"❌ \033[1;31mPR body file not found: {explicit_body_path}\033[0m")
+            sys.exit(1)
 
     # Shift-Left Triad Completeness Pre-Check (inv-documentation-expansion)
     cred_branch = get_branch_name(REPOS["credence"])
@@ -287,11 +295,23 @@ def create_or_update_prs(title: str) -> None:
         print(f"=== Managing PR for {repo_name} ({branch} -> main) ===")
         commits = get_commits_for_branch(repo_path, branch)
         owners = get_authorized_codeowners(repo_path)
-        body = generate_pr_markdown(repo_name, branch, title, commits, owners)
-        
-        tmp_body_file = repo_path / ".pr_body_tmp.md"
-        tmp_body_file.write_text(body, encoding="utf-8")
-        
+
+        tmp_body_file: Path | None = None
+        if explicit_body_path is not None:
+            active_body_file = explicit_body_path
+        else:
+            body = generate_pr_markdown(repo_name, branch, title, commits, owners)
+            with tempfile.NamedTemporaryFile(
+                mode="w",
+                suffix=".md",
+                prefix=f"credence_pr_{repo_name}_",
+                delete=False,
+                encoding="utf-8",
+            ) as tmp_fh:
+                tmp_fh.write(body)
+                tmp_body_file = Path(tmp_fh.name)
+            active_body_file = tmp_body_file
+
         try:
             # Ensure branch is pushed to origin
             print(f"⬆️ Pushing branch {branch} for {repo_name}...")
@@ -305,14 +325,14 @@ def create_or_update_prs(title: str) -> None:
                 pr_info = json.loads(out)
                 pr_num = pr_info.get("number")
                 print(f"📝 Updating existing PR #{pr_num} for {repo_name}...")
-                run_cmd(["gh", "pr", "edit", str(pr_num), "--title", title, "--body-file", str(tmp_body_file)], cwd=repo_path)
+                run_cmd(["gh", "pr", "edit", str(pr_num), "--title", title, "--body-file", str(active_body_file)], cwd=repo_path)
                 print(f"✅ Updated PR #{pr_num}: {pr_info.get('url')}")
             else:
                 print(f"🚀 Creating new PR for {repo_name}...")
                 code, out, err = run_cmd([
                     "gh", "pr", "create",
                     "--title", title,
-                    "--body-file", str(tmp_body_file),
+                    "--body-file", str(active_body_file),
                     "--base", "main",
                     "--head", branch,
                 ], cwd=repo_path)
@@ -321,7 +341,7 @@ def create_or_update_prs(title: str) -> None:
                 else:
                     print(f"❌ Failed to create PR for {repo_name}: {err}")
         finally:
-            if tmp_body_file.exists():
+            if tmp_body_file is not None and tmp_body_file.exists():
                 tmp_body_file.unlink()
 
 def check_pr_status() -> None:
@@ -448,9 +468,11 @@ def main():
     
     create_p = subparsers.add_parser("create")
     create_p.add_argument("title", help="Title of the pull request")
+    create_p.add_argument("--body-file", default=None, help="Optional Markdown file to use as the PR body")
     
     update_p = subparsers.add_parser("update")
     update_p.add_argument("title", help="Title of the pull request")
+    update_p.add_argument("--body-file", default=None, help="Optional Markdown file to use as the PR body")
     
     subparsers.add_parser("status")
     
@@ -461,7 +483,7 @@ def main():
     args = parser.parse_args()
     
     if args.action in ("create", "update"):
-        create_or_update_prs(args.title)
+        create_or_update_prs(args.title, body_file=args.body_file)
     elif args.action == "status":
         check_pr_status()
     elif args.action == "merge":

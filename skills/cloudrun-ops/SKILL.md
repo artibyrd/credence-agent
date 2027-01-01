@@ -125,16 +125,16 @@ When deploying containers under `min_instance_count = 0`:
    - **Step 6**: Tag release (`git tag vX.Y.Z`).
 ---
 
-## 5. Multi-Plane Live Deployment Verification Gate
+## 9. Multi-Plane Live Deployment Verification Gate
 
-Prior to finalizing any release, verify live health across both Cloud Run compute instances and Cloudflare Edge custom domains using automated Python probe scripts with cache-busting headers (`Cache-Control: no-cache`) and an explicit `User-Agent` header (e.g., `Credence-Probe/2.x` — Python `urllib`'s default `User-Agent` triggers Cloudflare error 1010 `HTTP 403` on `*.credence.run`):
+Prior to finalizing any release, verify live health across both Cloud Run compute instances and Cloudflare Edge custom domains using automated Python probe scripts with cache-busting headers (`Cache-Control: no-cache`), an explicit non-`Python-urllib` `User-Agent` header (e.g., `curl/8.x` or `Credence-Probe/2.x` — Python `urllib`'s default `User-Agent` triggers Cloudflare error 1010 `HTTP 403` on `*.credence.run`), and gentle request pacing (`~0.25s` spacing between calls to avoid tripping Google Front End / Cloudflare burst `429 Rate exceeded` throttles):
 - Dev Cloud Run (resolve dynamically via `gcloud run services describe credence-dev --region us-central1 --project credence-dev-495173 --format="value(status.url)"`): `https://credence-dev-wukzqiyqbq-uc.a.run.app/health`
 - Prod Cloud Run (resolve dynamically via `gcloud run services describe credence-server --region us-central1 --project credence-prod-505902 --format="value(status.url)"`): `https://credence-server-psgqr4nwoq-uc.a.run.app/health`
 - Edge Apex: `https://credence.run/`
 - Edge Docs: `https://docs.credence.run/app.js`
 - Edge Nexus / Reports: `https://credence.nexus/`, `https://credence.report/`
 
-### 5.1 Dev Environment Staging & Live Walkthrough Verification
+### 9.1 Dev Environment Staging & Live Walkthrough Verification
 When preparing milestone reviews:
 1. Every PR opened against `main` automatically triggers `deploy-dev.yml` to build and deploy the compute container to `credence-dev-495173`.
 2. Monitor the run via `gh run watch` to confirm container build, deployment, and live health check step pass.
@@ -145,17 +145,17 @@ When preparing milestone reviews:
    - SQL Aggregate Rankings: `https://credence-dev-wukzqiyqbq-uc.a.run.app/api/rankings/rules`
 4. Confirm live response payloads before presenting `walkthrough.md` for human Mk1 Eyeball review.
 
-### 5.2 Push-and-Delegate CI/CD Governance
+### 9.2 Push-and-Delegate CI/CD Governance
 - Never execute manual local deploy commands (`just deploy`, `gcloud run deploy`) following a `just git-sync push`.
 - All production and dev deployments are authoritatively executed via GitHub Actions CI/CD using Workload Identity Federation.
 
-### 5.3 The CI/CD Verification Gate
+### 9.3 The CI/CD Verification Gate
 - After pushing commits and tags (`just git-sync push`), run `gh run list --limit 1` and `gh run watch` to monitor the GitHub Actions workflow.
 - Only announce release completion after the remote workflow exits with success.
 
 ---
 
-## 9. Hermetic Docker Buildx & Stale Secret Purging (`--clear-secrets`)
+## 10. Hermetic Docker Buildx, Stale Secret Purging & Cloud Scheduler OIDC
 
 In automated CI/CD workflows (`deploy-dev.yml`, `deploy-backend.yml`), container builds are executed hermetically on the GitHub runner using `docker buildx` rather than invoking remote `gcloud builds submit`. This eliminates WIF permission requirements on default Google Cloud log buckets.
 
@@ -191,9 +191,10 @@ Passing `--clear-secrets` ensures that stale secret references from earlier revi
   Always verify the operator's interactive login shell (`$SHELL`, e.g. `fish` vs. `bash`) before emitting copy-paste provisioning commands, and hold `--set-secrets` wiring until confirmed provisioned.
 
 
-### 6. Scale-to-Zero Decoupled Heartbeat Pattern (`min_instances = 0`)
+### 10.1 Scale-to-Zero Decoupled Heartbeat Pattern (`min_instances = 0`)
 - **Principle**: Never set `min_instances > 0` solely for background cron/daemon tasks (avoids ~$35–$60/mo fixed compute costs).
-- **Pattern**: Pair scale-to-zero Cloud Run with Google Cloud Scheduler. Cloud Scheduler sends periodic authenticated OIDC requests (`POST /cron/boredom`) to wake the container, execute the batch, and let it scale back to 0.
+- **Pattern**: Pair scale-to-zero Cloud Run with Google Cloud Scheduler. Cloud Scheduler sends periodic authenticated OIDC requests (`POST /cron/boredom`, `POST`-only) verified via RS256 Google OIDC JWT (`CREDENCE_CRON_SERVICE_ACCOUNT_EMAIL` + `CREDENCE_CRON_AUDIENCE`) or operator auth.
+- **Cloud Run Gen2 Dual-URL OIDC Audience**: Cloud Run Gen2 exposes both `status.url` (`*-uc.a.run.app`) and regional `*.us-central1.run.app` (`google_cloud_run_v2_service.uri`). Join the live scheduler `httpTarget.uri`, Cloud Run `status.url`, and custom edge URL with `|` (pipe — avoiding `gcloud run deploy --set-env-vars` comma-splitting) in `CREDENCE_CRON_AUDIENCE`.
 - **Required GCP APIs**:
 ```bash
 gcloud services enable cloudscheduler.googleapis.com run.googleapis.com --project="<PROJECT_ID>"
@@ -206,11 +207,11 @@ gcloud run services add-iam-policy-binding credence-server \
     --region="us-central1"
 ```
 - **Hermetic Testing Guardrail**:
-When testing ASGI endpoints with background lifespans, always use `httpx.AsyncClient(transport=ASGITransport(app=app))` with `unittest.mock.patch(..., new_callable=AsyncMock)` to bypass external network calls and prevent test timeouts.
+When testing ASGI endpoints (`/cron/boredom`, etc.), use `httpx.AsyncClient(transport=ASGITransport(app=app))` against an isolated `tmp_path` SQLite DB (`STORAGE_BACKEND="local"`, `CREDENCE_BACKUP_BUCKET=None`) with **zero internal mocking** of `run_sifting_cycle` or `run_boredom_cycle`; inject narrow doubles strictly at external network/JWKS boundaries (e.g., local RSA keypair JWKS for OIDC verification).
 
 ---
 
-## 10. Serverless Storage Gravity & Cold-Boot Recovery Pattern
+## 11. Serverless Storage Gravity & Cold-Boot Recovery Pattern
 
 When operating stateful, scale-to-zero workloads on Google Cloud Run:
 
@@ -234,25 +235,21 @@ When operating stateful, scale-to-zero workloads on Google Cloud Run:
 
 ---
 
-## 11. Serverless Cold-Boot Node Vitals & Uptime Guard
+## 12. Serverless Cold-Boot Node Vitals & Honest Telemetry Guard
 
 When computing SRE metrics and telemetry on scale-to-zero serverless platforms (Google Cloud Run):
 
 1. **The Cold-Boot Division Trap**:
    - On fresh container wake-up or scale-out, `uptime_seconds` can be sub-second or fractional (e.g. 5ms).
-   - Never compute throughput velocity by dividing cumulative historical database records (from SQLite genesis germination) by transient process boot uptime. This causes astronomical rate spikes ($12 / 0.005\text{s} = 144,000\text{--}150,000\text{ audits/min}$).
-2. **Rated Pipeline Capacity Velocity**:
-   - Node throughput velocity must report **Rated Pipeline Capacity**:
-     $$\text{Capacity Velocity} = \frac{60,000\text{ ms / min}}{\text{Pipeline Latency per Audit (ms)}}$$
-   - Profile benchmarks: `FREE` ($120\text{ms} \to 500\text{ audits/min}$), `BALANCED` ($145\text{ms} \to 413.8\text{ audits/min}$), `ULTRA` ($850\text{ms} \to 70.6\text{ audits/min}$).
-3. **Runtime Steady-State Guard**:
-   - Historical rolling throughput calculations strictly require $\ge 10\text{ minutes}$ ($600\text{s}$) of sustained container uptime before factoring in daily audit volumes.
-4. **Pipeline Duration Floor**:
-   - Enforce a minimum duration floor ($\ge 10\text{ms}$) on pipeline duration to prevent sub-millisecond static proxy latencies from rounding down to `0ms / audit`.
+   - Never compute throughput velocity by dividing cumulative historical database records by transient process boot uptime.
+2. **Honest Observed Latency & Rate (Zero Synthetic Fallbacks)**:
+   - Never emit hardcoded synthetic latency or throughput constants (such as static per-profile millisecond or `evals/min` tables) in `/api/node/stats` or `/api/mesh/status`.
+   - Report measured latency directly from live request telemetry (`telemetry["latencies_ms"]["p50"]`, or `None` when unmeasured) and observed audit rate (`round(audits_today / (uptime_seconds / 60.0), 1)` only when `uptime_seconds >= 60` and `audits_today > 0`, otherwise `0.0`).
+   - Query real active `PeerMetric` counts with zero hardcoded peer floors (`0` when no peers are recorded).
 
 ---
 
-## 12. Multi-Plane Edge Routing & Dev Preview Isolation Playbook
+## 13. Multi-Plane Edge Routing & Dev Preview Isolation Playbook
 
 When deploying decoupled edge routing between Production and Dev environments on Cloudflare Workers and Cloudflare Pages:
 
@@ -273,7 +270,7 @@ When deploying decoupled edge routing between Production and Dev environments on
 
 ---
 
-## 13. Cross-Repo Edge Deployment & Secret Topology
+## 14. Cross-Repo Edge Deployment & Secret Topology
 
 When operating across decoupled ecosystem repositories (`credence`, `credence-docs`, `credence-agent`):
 
@@ -292,4 +289,7 @@ When operating across decoupled ecosystem repositories (`credence`, `credence-do
    - Because `credence-docs` contains Workers-mode `wrangler.toml` and `_worker.js` for Cloudflare Builds compatibility, both `deploy-dev.yml` and `deploy-edge.yml` MUST run `rm -f _worker.js wrangler.toml` and pass `--commit-dirty=true` before `wrangler pages deploy`.
 6. **Release Semver Format**:
    - Pass bare semver (`2.22.0`, without a leading `v`) to `just sync-version <version>` and `just release <version> "<msg>"` because `release.just` prepends `v` to tags and manifest strings automatically.
+7. **Cloudflare Multi-Env Worker Secret Staging (`CREDENCE_EDGE_ORIGIN_SECRET`)**:
+   - Because `web/wrangler.toml` defines both top-level Prod (`credence`) and `[env.dev]` (`credence-dev`), always pass `--env=""` for top-level Prod and `--env dev` for Dev when invoking `wrangler secret put` (and mint independent 32-byte secrets per environment).
+   - When Cloudflare Workers Builds has staged an undeployed preview version on the Prod Worker, `wrangler secret put` fails with `"the latest version of your Worker isn't currently deployed"`; fall back to `wrangler versions secret put CREDENCE_EDGE_ORIGIN_SECRET --env=""` (the subsequent release `wrangler deploy` promotes the secret live alongside Cloud Run).
 

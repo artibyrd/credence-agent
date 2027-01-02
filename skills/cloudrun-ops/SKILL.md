@@ -189,6 +189,7 @@ Passing `--clear-secrets` ensures that stale secret references from earlier revi
   2. An active `:latest` version is populated without trailing newlines (`openssl rand -hex 32 | tr -d '\n' | gcloud secrets versions add <secret-id> --data-file=- --project=<project-id>`).
   3. The active Cloud Run revision service account (`gcloud run services describe <service> ... --format='value(spec.template.spec.serviceAccountName)'`, falling back to `<project-number>-compute@developer.gserviceaccount.com`) holds `roles/secretmanager.secretAccessor` on `<secret-id>`.
   Always verify the operator's interactive login shell (`$SHELL`, e.g. `fish` vs. `bash`) before emitting copy-paste provisioning commands, and hold `--set-secrets` wiring until confirmed provisioned.
+- **Fail-Loud Secret Mounting & Semicolon Env Delimiter:** Because `credence-cloud-run-sa` holds least-privilege `roles/secretmanager.secretAccessor` (not `secretmanager.viewer`), never guard `--set-secrets` entries behind `gcloud secrets describe ... >/dev/null 2>&1` in CI (which silently fails with `PERMISSION_DENIED` and omits the mount); once provisioned, mount unconditionally and verify live secret bindings via `just cloud-describe prod` / `just cloud-describe dev`. Use `--set-env-vars="^;^..."` when forwarding comma-delimited values such as `CREDENCE_TRUSTED_WORKER_PUBKEYS`.
 
 
 ### 10.1 Scale-to-Zero Decoupled Heartbeat Pattern (`min_instances = 0`)
